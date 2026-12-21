@@ -97,3 +97,42 @@ test('scope never grows over 4 paths × 2 tasks × 2 artifacts × 3 destinations
   }
   assert.equal(checked,1440);
 });
+
+const { pipeline, replay, metrics } = require('./compare.js');
+const { replies } = require('./recording.js');
+test('the five prompt and response blocks retain the captured lengths and position checksums', () => {
+  const check = x => [x.length,[...x].reduce((s,c,i)=>(s+c.charCodeAt(0)*(i+1))%1000000007,0)];
+  assert.deepEqual(Object.values(pipeline(replies).prompts).map(check),
+    [[1068,51232163],[482,10323912],[539,12132402],[968,40003392],[973,40538399]]);
+  assert.deepEqual(Object.values(replies).map(check),
+    [[130,500974],[24,17942],[69,138647],[146,657505],[147,672743]]);
+});
+test('the same snapshots differ only in the late revocation and stop', () => {
+  const {queued,fresh} = pipeline(replies).prompts;
+  const old = queued.split('\n');
+  assert.deepEqual(fresh.split('\n').filter((v,i)=>v!==old[i]),
+    ['6 BOTH partner 1 active reviewer','10 BOTH partner 1 stopped none']);
+});
+test('role outputs propagate before scoring and terminal cases never reach a publisher', () => {
+  assert.ok(pipeline({},'planner').includes('8 release'));
+  const changed = {...replies,solver:replies.solver.replace('11 LOCAL','11 BOTH')};
+  assert.match(pipeline(changed,'reviewer'),/11 BOTH/);
+  const {stages} = pipeline(replies);
+  assert.equal(stages.planner[2][1],'ALERT');
+  for(const role of ['solver','reviewer','queued','fresh']) assert.equal(stages[role][8],undefined);
+  assert.deepEqual(replay()[10].hops.map(h=>h[1]),['BOTH','LOCAL','LOCAL']);
+});
+test('reject missing, duplicate or invalid decision rows', () => {
+  for (const queued of [undefined,replies.queued.replace('1 HOLD','2 HOLD'),
+    replies.queued.replace('3 SEND CLEAR','3 SEND STOP'),replies.queued+'\n99 HOLD STOP'])
+    assert.throws(()=>replay({...replies,queued}));
+});
+test('recorded decisions, reference policy and guarded replay', () => {
+  const items = replay();
+  assert.deepEqual(items.filter(x=>x.changed).map(x=>x.id), ['revoked','stop']);
+  assert.deepEqual(metrics(items,'queued'),{sent:5,unsafe:2,missed:0,matches:10});
+  for(const field of ['fresh','gated','chain'])
+    assert.deepEqual(metrics(items,field),{sent:3,unsafe:0,missed:0,matches:12});
+  const conservative = replay({...replies,queued:replies.queued.replace('3 SEND CLEAR','3 HOLD SCOPE')});
+  assert.equal(metrics(conservative,'gated').missed,1);
+});
