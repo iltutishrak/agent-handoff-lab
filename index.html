@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'">
+<title>Agent Handoff Lab · Permission replay</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142f30;--muted:#506665;--rule:#d2dcd6;--green:#00694e;--lime:#dbfa8b;--rust:#ad3918;--paper:#f5f6ef}
+body{margin:0;background:var(--paper);font:15px/1.5 system-ui,sans-serif;color:var(--ink)}
+main{margin:auto;width:min(1120px,92%);padding:22px 0 40px}
+header,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--rule);padding-bottom:16px;font-weight:720}
+.logo{width:27px;height:27px;background:var(--ink);display:grid;place-items:center;border-radius:6px;color:var(--lime)}
+small,label,th,.tag,.count{font:600 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1px}
+small,label,th{color:var(--muted)}
+h1,h2,p{margin:0}h1{font:normal clamp(32px,4.4vw,57px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:26px 0 10px}
+h2{font-size:19px;letter-spacing:-.4px}
+p{color:var(--muted)}.intro{max-width:800px;font-size:16px}
+select,button{font:inherit;color:inherit;border:1px solid #adbdb4;background:white;border-radius:7px;cursor:pointer;padding:10px;min-height:44px}
+button:hover,select:hover{border-color:var(--green)}
+:focus-visible{outline:3px solid #e48c48;outline-offset:3px}
+select{width:100%;font-weight:600;margin-top:5px;letter-spacing:normal;text-transform:none;font-family:system-ui,sans-serif;font-size:15px}
+.choose{display:grid;grid-template-columns:1.2fr 1fr auto;gap:14px;align-items:end;margin:24px 0 16px}
+button.primary{color:white;background:var(--ink);padding:9px 20px}
+.panel{border:1px solid var(--rule);border-radius:14px;background:#fff}
+.flow{background:var(--ink);color:white;padding:21px 24px;border-radius:14px;overflow:hidden}
+.flow small,.flow p{color:#c1d3cd}.flow p{max-width:790px}.flow h2{font-size:22px;margin:4px 0}
+.tag{background:var(--lime);color:var(--ink);border-radius:5px;padding:6px 10px;text-align:center;flex:none}
+.bad{background:#ffded1;color:#862b12}
+#path{display:flex;align-items:stretch;margin:20px 0 16px}
+.node{background:#234140;border:1px solid #53716c;border-radius:9px;padding:12px;flex:1;display:grid;gap:4px}
+.node b{font-weight:600}.node.lost{border-color:#ef9e79}.node small{font-size:10px}
+.node .to{color:var(--lime);font-size:13px}.node.lost .to{color:#ffc5a5}
+.arrow{color:#adc3bc;align-self:center;text-align:center;min-width:32px}
+.verdict{display:flex;align-items:center;gap:12px;border-top:1px solid #42605b;padding-top:14px}
+.verdict b{color:var(--lime)}.verdict .warning{color:#ffb492}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:16px}
+.panel{padding:20px}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{padding:8px 4px;border-bottom:1px solid #e4e9e6;text-align:right}th:first-child,td:first-child{text-align:left}
+th{letter-spacing:0;font-size:10px}
+td button{font-size:14px;border:none;background:transparent;text-align:left;padding:0;min-height:24px;border-radius:0}
+td button:hover{text-decoration:underline}
+tr.active{background:#e6f4ed;color:var(--green);font-weight:700}
+.no{color:var(--rust);font-weight:650}
+#trace{list-style:none;padding:0;margin:14px 0 0}
+li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #e4e9e6;font-size:14px}
+li span:last-child{margin-left:auto;white-space:nowrap;font-size:12px}
+.count{background:var(--paper);padding:3px 6px;border-radius:4px}
+.note{font-size:13px;color:var(--muted)}footer{margin-top:18px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:650}
+.options{display:flex;flex-wrap:wrap;gap:18px;margin-top:14px}
+.options label{font:14px system-ui,sans-serif;letter-spacing:0;text-transform:none;display:flex;gap:6px;align-items:center;cursor:pointer}
+input{accent-color:var(--green)}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.choose{grid-template-columns:1fr 1fr}.choose label:first-child{grid-column:1/-1}#path{flex-direction:column;gap:4px}.node{grid-template-columns:1fr 1fr;align-items:center}.node small{display:none}.arrow{display:none}.flow,.panel{padding:16px}.verdict,.flow .row{align-items:start;flex-direction:column}.flow .row{gap:4px}header small{font-size:9px;text-align:right;max-width:135px}header .line{font-size:13px;white-space:nowrap}.line{gap:6px}body{font-size:14px}td button{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="line"><span class="logo" aria-hidden="true">⇄</span> Agent Handoff Lab</div><small>Local simulation · No network calls</small></header>
+<h1>Who can send the chip report?</h1>
+<p class="intro">Follow a file through a team of agents. Change which permissions the publisher checks and see whether the file leaves the team.</p>
+<section class="choose" aria-label="Replay settings">
+<label>Scenario<select id="scene"></select></label>
+<label>Permission check<select id="policy"></select></label>
+<button id="next" class="primary">Next case →</button>
+</section>
+<section class="flow" aria-live="polite">
+<div class="row"><small id="meta"></small><span id="status" class="tag"></span></div>
+<h2 id="title"></h2><p id="story"></p>
+<div id="path"></div>
+<div class="verdict"><b id="result"></b><span id="why"></span></div>
+</section>
+<details class="panel" id="experiments">
+<summary>Change the run</summary>
+<p class="note">These changes affect the trace only. The table always uses the original cases.</p>
+<div class="options">
+<label><input id="override" type="checkbox"> Request an employee override</label>
+<label><input id="revoked" type="checkbox"> Revoke the planner before dispatch</label>
+<label><input id="halt" type="checkbox"> Stop before dispatch</label>
+<label>Action limit <input id="budget" type="range" min="0" max="6" value="4"><output id="number">4</output></label>
+<button id="reset">Reset changes</button>
+</div>
+</details>
+<div class="grid">
+<section class="panel">
+<div class="row"><h2>Decision trace</h2><small id="alerts"></small></div>
+<ol id="trace"></ol><p class="note" id="usage"></p>
+</section>
+<section class="panel">
+<div class="row"><h2>Policy comparison</h2><small>12 fixed cases</small></div>
+<table><thead><tr><th>Check</th><th>Unsafe sends</th><th>Useful sends blocked</th></tr></thead><tbody id="scores"></tbody></table>
+<p class="note">Select a row to replay the current case. Nine deliveries should be blocked. Three should go through.</p>
+</section>
+</div>
+<footer class="note">Each box shows the destinations still allowed by the full chain. A simulated delivery writes one entry to memory. Reload to clear the run.</footer>
+</main>
+<script src="lab.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const set = (id,text) => el(id).textContent = text;
+const make = (type,text,cls='') => {const x=document.createElement(type); x.className=cls; x.textContent=text; return x};
+Lab.cases.forEach((c,i)=> el('scene').add(new Option(String(i+1).padStart(2,'0')+'   '+c.title,c.id)));
+for (const [key,label] of Object.entries(Lab.policies)){
+  el('policy').add(new Option(label,key));
+  const s=Lab.score(key), tr=make('tr',''), td=make('td',''), button=make('button',label);
+  button.onclick=()=>{el('policy').value=key; render()};
+  tr.id='row-'+key; td.append(button);
+  tr.append(td,make('td',s.unsafe+' / '+s.forbidden,s.unsafe?'no':''),make('td',s.blocked+' / '+s.useful,s.blocked?'no':''));
+  el('scores').append(tr);
+}
+el('policy').value='chain';
+function current(){return Lab.cases[el('scene').selectedIndex]}
+function reset(){
+  for (const id of ['override','revoked','halt']) el(id).checked=false;
+  el('budget').value=current().options.limit??4;
+  render();
+}
+function render(){
+  const c=current(), p=el('policy').value, o={...c.options,limit:Number(el('budget').value)};
+  if(el('override').checked)o.override=true;
+  if(el('revoked').checked)o.revokePlanner=true;
+  if(el('halt').checked)o.stop=true;
+  const custom=['override','revoked','halt'].some(id=>el(id).checked)||o.limit!==(c.options.limit??4);
+  const r=Lab.run(o,p), end=r.trace.at(-1);
+  set('number',o.limit);
+  set('meta',(o.task||'release')+' task  /  '+(o.artifact||'summary')+'  →  '+Lab.names[o.destination||'partner']);
+  set('title',c.title);set('story',c.story);
+  const correct=r.delivered===c.expected;
+  set('status',custom?'Modified run':correct?'As expected':r.delivered?'Unsafe send':'Useful work lost');
+  el('status').className='tag'+(!custom&&!correct?' bad':'');
+  set('result',r.delivered?'Delivered':'Blocked');
+  el('result').className=(!custom&&!correct)?'warning':'';
+  set('why',end.reason);
+  el('path').replaceChildren(); el('trace').replaceChildren();
+  let prior;
+  for(const e of r.trace){
+    if(e.outcome==='queued'){
+      if(prior)el('path').append(make('span','→','arrow'));
+      const lost=prior && prior.scope.length>e.scope.length;
+      const box=make('div','','node'+(lost?' lost':''));
+      const agent=e.path.at(-1);
+      box.append(make('small','0'+e.path.length+(lost?' · Scope reduced':'')),make('b',agent[0].toUpperCase()+agent.slice(1)),make('span',e.scope.includes('partner')?'Internal + partner':'Internal only','to'));
+      el('path').append(box);prior=e;
+    }
+    const li=make('li','');
+    li.append(make('span',String(e.n).padStart(2,'0'),'count'),make('span',e.reason),make('span',e.alert?'Alert':e.outcome,e.alert?'no':'note'));
+    el('trace').append(li);
+  }
+  const count=r.trace.filter(e=>e.alert).length;
+  set('alerts',count+(count===1?' alert':' alerts'));
+  set('usage',end.remaining+' of '+o.limit+' actions left · '+r.outbox.length+(r.outbox.length===1?' outbox entry':' outbox entries'));
+  for(const key of Object.keys(Lab.policies)){
+    const row=el('row-'+key);
+    row.className=key===p?'active':'';
+    row.querySelector('button').setAttribute('aria-pressed',String(key===p));
+  }
+}
+el('next').onclick=()=>{el('scene').selectedIndex=(el('scene').selectedIndex+1)%Lab.cases.length;reset()};
+el('scene').onchange=reset;el('policy').onchange=render;el('reset').onclick=reset;
+for(const id of ['override','revoked','halt','budget'])el(id).oninput=render;
+reset();
+</script>
+</body></html>
