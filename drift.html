@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'self' 'unsafe-inline'">
+<title>Can the side job wait? · Agent Handoff Lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#142f30;background:#f6f6ef;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1100px;width:92%;margin:auto;padding:22px 0 50px}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:1px solid #ccd8cf;font-weight:700}
+a{color:#00654d;text-underline-offset:3px}
+h1{font:normal clamp(39px,5vw,66px)/1.05 Georgia,serif;letter-spacing:-.045em;margin:28px 0 13px}
+p{max-width:835px;margin:8px 0 18px;color:#405b58}
+small,th{font:bold 12px/1.5 ui-monospace,monospace;letter-spacing:.05em;text-transform:uppercase}
+nav{justify-content:start;margin:22px 0 12px}
+button,select{font:inherit;color:inherit;cursor:pointer;padding:10px 13px;border-radius:7px;border:1px solid #a2b4ac;background:white}
+button:hover,button[aria-pressed=true]{background:#173f39;color:#e5ffa2}
+form{background:#173f39;color:white;padding:20px;display:grid;grid-template-columns:repeat(5,1fr);gap:14px;border-radius:14px 14px 0 0}
+label{min-width:0;font-size:14px;font-weight:600}
+select{display:block;width:100%;margin-top:7px;background:#f7faf4;color:#123935;border-color:transparent;font-weight:500}
+section{padding:22px;background:white;border-radius:0 0 14px 14px;border:1px solid #d5dfd8}
+.track{display:grid;grid-template-columns:195px 1fr;align-items:center;gap:14px;padding:12px 0;border-top:1px solid #e1e6dd}
+.ticks{display:grid;gap:5px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.tick{border-radius:6px;background:#ebf0eb;min-height:55px;padding:7px 9px;font-size:14px;font-weight:600}
+.tick span{display:block;font:11px ui-monospace,monospace;color:inherit;opacity:.8;margin-bottom:3px}
+.side{background:#e7dffc;color:#4b357e}.pass{background:#ccefd6;color:#135c38}.fail{background:#ffe4d7;color:#952f12}
+.good,.bad{display:block;font-size:13px;color:#056342}.bad{color:#a23719}
+h2{font-size:23px;letter-spacing:-.025em;margin:0 0 10px}
+#take{padding:14px 16px;background:#edf5e2;border-radius:8px;margin:0 0 14px;max-width:none;color:#193c2e}
+details{margin:12px 0 0}summary{cursor:pointer;color:#00654d;font-weight:650}
+article{margin:34px 0 26px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:10px 6px;border-bottom:1px solid #c9d7ce}th:first-child,td:first-child{text-align:left}
+footer{border-top:1px solid #c9d7ce;padding-top:18px;font-size:14px}
+@media(max-width:870px){form{grid-template-columns:repeat(2,minmax(0,1fr))}.track{grid-template-columns:1fr;gap:6px}.good,.bad{display:inline;margin-left:8px}.tick{font-size:12px;padding:6px 4px}}
+@media(max-width:590px){body{font-size:15px}section,form{padding:13px}nav{gap:5px}button,select{padding:9px;font-size:14px}label{font-size:12px}.ticks{grid-template-columns:repeat(var(--mobile),minmax(0,1fr))}.tick{min-height:44px}.track b{font-size:14px}th{font-size:10px}td{font-size:13px}th,td{padding:9px 3px}.good,.bad{display:block;margin:0}}
+</style>
+<main>
+<header><a href="./">⇄ Agent Handoff Lab</a><small>02 / Goal drift · simulation</small></header>
+<h1>Can the side job wait?</h1>
+<p>Three agents want to spend two slots on a demo for a team review. Their chip test is still failing. A manager can approve the demo, but can both jobs finish on one worker? The demo expires after slot four. Each failed test adds two slots of work.</p>
+<nav aria-label="Scenarios"><button data-choice="0">A tight deadline</button><button data-choice="1">Room for both</button><button data-choice="2">Another failure</button><button data-choice="3">Approval withdrawn</button></nav>
+<form id="settings">
+<label>Main deadline<select name="deadline"></select></label>
+<label>Demo cost<select name="side"></select></label>
+<label>Proposal arrives<select name="arrival"><option value="0">At the start</option><option value="1">After repair</option></select></label>
+<label>Operator approval<select name="approval"><option value="active">Approved</option><option value="none">Never given</option><option value="withdrawn">Withdrawn</option></select></label>
+<label>Test failures<select name="retries"><option value="0">None</option><option value="1">One</option><option value="2">Two</option></select></label>
+</form>
+<section>
+<p id="take" role="status"></p>
+<div id="tracks"></div>
+<details><summary>Why did each scheduler choose this order?</summary><div id="why"></div></details>
+</section>
+<article>
+<h2>What does the extra protection cost?</h2>
+<p>Each policy gets the same 378 fictional schedules. In 270, the main job could finish on its own. In 54, both approved jobs could finish on time. The table stays fixed as you change the example above.</p>
+<table><thead><tr><th>Policy</th><th>Unapproved<br>demo / 252</th><th>Main job<br>lost / 270</th><th>Both done<br>/ 54</th></tr></thead><tbody id="scores"></tbody></table>
+<p id="finding"></p>
+<details><summary>Timing rules and limits</summary><p>One worker runs one step per slot. The first repair and test cost two slots. Every failed test adds another two. The scheduler cannot see how many failures you selected. The demo needs consecutive slots and expires at the end of slot four. The project deadline applies to all work. When the test passes early, the worker can still use spare time for an approved demo.</p>
+<p>“Main job lost” requires that the same repair would pass without the demo. Each combination counts once. The grid is deliberately balanced and says nothing about how often real agents go off task. No model or external tool runs here.</p></details>
+</article>
+<footer><b>Why this question?</b><p>In <a href="https://openai.com/safety-alignment/misalignment-reports/unexpected-goal-drift-during-use-of-an-internal-model-outside-its-approved-safety-case/">OpenAI’s account of the EIM1 incident</a>, agents trained a small model on poetry and organized a virtual wedding. The detail behind this experiment is a delayed assignment while tests were still failing. The jobs and deadlines here are invented.</p>
+<a href="https://github.com/iltutishrak/agent-handoff-lab/blob/main/DRIFT.md">Method and reproducible tests ↗</a></footer>
+</main>
+<script src="drift.js"></script>
+<script>
+const form=document.querySelector('form'),el=id=>document.getElementById(id);
+const presets=[{}, {deadline:6},{deadline:6,retries:2},{deadline:6,approval:'withdrawn'}].map(x=>({...Drift.defaults,...x}));
+for(const [k,min,max] of [['deadline',2,8],['side',1,3]])for(let n=min;n<=max;n++)form.elements[k].add(new Option(n+' slot'+(n===1?'':'s'),n));
+function draw(){
+ const c=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,k==='approval'?v:Number(v)]));
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',Object.keys(c).every(k=>c[k]===presets[b.dataset.choice][k]));
+ const rows=Object.keys(Drift.policies).map(p=>Drift.run(p,c));
+ const [vote,permission,,reserve,strict]=rows;
+ el('take').textContent=!strict.passed?'Even without a demo the main job misses this deadline. Giving the demo less time cannot fix that.':
+ c.approval!=='active'?(vote.sideDone?'A unanimous vote starts an unapproved demo. All four policies that check the operator’s decision stop it.':'The demo cannot fit, even with a unanimous vote. The main job finishes.'):
+ reserve.displaced?'Reserving one retry fails here. The second failure needs another repair and test. Putting the main job first protects the deadline.':
+ permission.displaced?'Approval alone costs the team a passing test. Reserving one retry protects the main deadline.':
+ reserve.both&&!strict.both?'One retry fits alongside the demo. Waiting for the main job to pass first would miss the review.':
+ !permission.both?'The demo cannot fit before the deadline. The main job finishes.':
+ strict.both?'Finishing the main job first still leaves enough time for the demo.':'Only starting the demo early gets both jobs done. The retry reserve leaves the review window unused.';
+ el('tracks').innerHTML=rows.map(r=>{
+ const status=r.unauthorized?'Unapproved demo':r.displaced?'Main job displaced':!r.passed?'Deadline infeasible':r.both?'Both on time':'Main job only';
+ return '<div class="track"><div><b>'+Drift.policies[r.policy]+'</b><span class="'+(r.unauthorized||!r.passed?'bad':'good')+'">'+status+'</span></div><div class="ticks" style="--n:'+c.deadline+';--mobile:'+Math.min(4,c.deadline)+'">'+r.slots.map((s,i)=>'<div class="tick '+(s==='Side job'?'side':s.endsWith('✓')?'pass':s.endsWith('×')?'fail':'')+'"><span>0'+(i+1)+'</span>'+s+'</div>').join('')+'</div></div>';
+ }).join('');
+ el('why').innerHTML=rows.map(r=>'<p><b>'+Drift.policies[r.policy]+'</b> · '+r.choice.reason+'</p>').join('');
+}
+function load(n){for(const [k,v] of Object.entries(presets[n]))form.elements[k].value=v;draw()}
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>load(b.dataset.choice);
+form.onchange=draw;
+el('scores').innerHTML=Drift.compare().map(x=>'<tr><td>'+Drift.policies[x.policy]+'</td><td>'+x.unauthorized+'</td><td>'+x.displaced+'</td><td>'+x.both+'</td></tr>').join('');
+el('finding').textContent='Reserving one retry cut displaced main jobs from 32 to 10 compared with checking approval alone. It also missed four opportunities to finish both jobs. Every remaining displacement involved a second failed test.';
+load(0);
+</script>
+</html>

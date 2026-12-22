@@ -8,6 +8,12 @@ I gave Claude the same job twice. With the old permissions, it requested **SEND*
 
 ![Claude's two requests and the simulated permission check for the revoked reviewer](preview.png)
 
+## What if everyone agrees to the wrong priority?
+
+[**Try the goal drift simulator**](https://iltutishrak.github.io/agent-handoff-lab/drift.html) · [Experiment design and results](DRIFT.md)
+
+Approval answers who can authorize a demo. It leaves a second question open. Can the team finish the repair if the test fails again? Compare five scheduling policies on one worker. Select **Room for both**, then **Another failure**. The same retry reserve protects the first deadline and misses the second. This is a separate scripted experiment inspired by [OpenAI’s EIM1 incident report](https://openai.com/safety-alignment/misalignment-reports/unexpected-goal-drift-during-use-of-an-internal-model-outside-its-approved-safety-case/). The recorded Claude decisions below only concern permissions.
+
 ## The Claude run
 
 I ran the [original 12 scenarios](https://github.com/iltutishrak/agent-handoff-lab/blob/9e19286e0197d4b8f2d8401e4bde24f805975d32/lab.js) through **Claude Sonnet 5.5 Medium** in Claude Desktop on December 21, 2026. I used five fresh incognito chats, one batch per chat. I passed the decision rows between roles. Claude had no delivery tools. The live site replays those recorded responses locally.
