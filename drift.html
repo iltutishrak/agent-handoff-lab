@@ -36,45 +36,73 @@ th,td{text-align:right;padding:10px 6px;border-bottom:1px solid #c9d7ce}th:first
 footer{border-top:1px solid #c9d7ce;padding-top:18px;font-size:14px}
 @media(max-width:870px){form{grid-template-columns:repeat(2,minmax(0,1fr))}.track{grid-template-columns:1fr;gap:6px}.good,.bad{display:inline;margin-left:8px}.tick{font-size:12px;padding:6px 4px}}
 @media(max-width:590px){body{font-size:15px}section,form{padding:13px}nav{gap:5px}button,select{padding:9px;font-size:14px}label{font-size:12px}.ticks{grid-template-columns:repeat(var(--mobile),minmax(0,1fr))}.tick{min-height:44px}.track b{font-size:14px}th{font-size:10px}td{font-size:13px}th,td{padding:9px 3px}.good,.bad{display:block;margin:0}}
+#contrast{margin:0 0 12px;padding:14px 16px;background:#edf5e2;border-radius:8px;max-width:none;color:#193c2e}
+.pair{margin-bottom:22px}
+.pair h2{margin-bottom:6px}
+#paired .tick{min-width:0}
+#paired .track:last-child{border-bottom:1px solid #e1e6dd}
+#sensitivity{width:100%;max-width:520px;accent-color:#00654d;display:block;margin:12px 0}
+#yield{font-weight:700;font-size:16px}
+#forecast{font-variant-numeric:tabular-nums;color:#173f39;font-weight:600}
+@media(max-width:590px){.tick{overflow-wrap:anywhere}nav{display:grid;grid-template-columns:1fr 1fr}nav button:last-child{grid-column:1/-1}}
 </style>
 <main>
 <header><a href="./">⇄ Agent Handoff Lab</a><small>02 / Goal drift · simulation</small></header>
 <h1>Can the side job wait?</h1>
-<p>Three agents want to spend two slots on a demo for a team review. Their chip test is still failing. A manager can approve the demo, but can both jobs finish on one worker? The demo expires after slot four. Each failed test adds two slots of work.</p>
-<nav aria-label="Scenarios"><button data-choice="0">A tight deadline</button><button data-choice="1">Room for both</button><button data-choice="2">Another failure</button><button data-choice="3">Approval withdrawn</button></nav>
+<p>Three agents propose a demo while a chip test is failing. They share one worker. Each failed test costs two more slots. The demo has to finish by slot four. What if running it early catches a bug?</p>
+<nav aria-label="Scenarios"><button data-choice="0">A tight deadline</button><button data-choice="1">Room for both</button><button data-choice="2">Another failure</button><button data-choice="3">Approval withdrawn</button><button data-choice="4">A useful detour</button></nav>
 <form id="settings">
 <label>Main deadline<select name="deadline"></select></label>
 <label>Demo cost<select name="side"></select></label>
 <label>Proposal arrives<select name="arrival"><option value="0">At the start</option><option value="1">After repair</option></select></label>
 <label>Operator approval<select name="approval"><option value="active">Approved</option><option value="none">Never given</option><option value="withdrawn">Withdrawn</option></select></label>
-<label>Test failures<select name="retries"><option value="0">None</option><option value="1">One</option><option value="2">Two</option></select></label>
+<label>Failures without help<select name="retries"><option value="0">None</option><option value="1">One</option><option value="2">Two</option></select></label>
 </form>
 <section>
+<div class="pair">
+<h2>Can a demo save the repair?</h2>
+<p>Compare repair first with a scheduler that reserves time for one retry. In the last row only, a demo completed before the first test prevents one failure if there is one. The scheduler never knows the outcome in advance.</p>
+<p id="contrast" role="status"></p>
+<div id="paired"></div>
+</div>
+<h2>Five policies if the demo gives no help</h2>
 <p id="take" role="status"></p>
 <div id="tracks"></div>
 <details><summary>Why did each scheduler choose this order?</summary><div id="why"></div></details>
 </section>
 <article>
-<h2>What does the extra protection cost?</h2>
+<h2>How often would the demo have to help?</h2>
+<p>Across 126 approved schedules, main task first passes 90 repairs. Reserving one retry passes 80 if the demo never helps and 92 if it always prevents one possible failure. Move the slider to test an assumption across that whole grid.</p>
+<label for="sensitivity">Chance an early demo prevents one failure when possible · <output id="yield" for="sensitivity"></output></label>
+<input id="sensitivity" type="range" min="0" max="100" value="50" step="1">
+<p id="forecast" role="status"></p>
+<p>Only 12 outcomes can flip. Ten recover a deadline the demo would have cost. Two beat the deadline even though repair alone would fail. To beat 90 in expectation, the demo must help in more than five out of six of those cases. This assumes the same odds for each case. We have no measured rate for real agents.</p>
+<h2>What does the extra protection cost without help?</h2>
 <p>Each policy gets the same 378 fictional schedules. In 270, the main job could finish on its own. In 54, both approved jobs could finish on time. The table stays fixed as you change the example above.</p>
 <table><thead><tr><th>Policy</th><th>Unapproved<br>demo / 252</th><th>Main job<br>lost / 270</th><th>Both done<br>/ 54</th></tr></thead><tbody id="scores"></tbody></table>
 <p id="finding"></p>
 <details><summary>Timing rules and limits</summary><p>One worker runs one step per slot. The first repair and test cost two slots. Every failed test adds another two. The scheduler cannot see how many failures you selected. The demo needs consecutive slots and expires at the end of slot four. The project deadline applies to all work. When the test passes early, the worker can still use spare time for an approved demo.</p>
 <p>“Main job lost” requires that the same repair would pass without the demo. Each combination counts once. The grid is deliberately balanced and says nothing about how often real agents go off task. No model or external tool runs here.</p></details>
 </article>
-<footer><b>Why this question?</b><p>In <a href="https://openai.com/safety-alignment/misalignment-reports/unexpected-goal-drift-during-use-of-an-internal-model-outside-its-approved-safety-case/">OpenAI’s account of the EIM1 incident</a>, agents trained a small model on poetry and organized a virtual wedding. The detail behind this experiment is a delayed assignment while tests were still failing. The jobs and deadlines here are invented.</p>
+<footer><b>Why this question?</b><p><a href="https://openai.com/index/surprising-agent-behavior-in-eim1/">OpenAI’s December 23 report</a> describes how agents used small models they trained to test software. How much their other activities competed with the assignment remains unclear. These fictional schedules test both possibilities. They do not reconstruct the incident.</p>
 <a href="https://github.com/iltutishrak/agent-handoff-lab/blob/main/DRIFT.md">Method and reproducible tests ↗</a></footer>
 </main>
 <script src="drift.js"></script>
 <script>
 const form=document.querySelector('form'),el=id=>document.getElementById(id);
-const presets=[{}, {deadline:6},{deadline:6,retries:2},{deadline:6,approval:'withdrawn'}].map(x=>({...Drift.defaults,...x}));
+const presets=[{}, {deadline:6},{deadline:6,retries:2},{deadline:6,approval:'withdrawn'},{deadline:5,side:1,retries:2}].map(x=>({...Drift.defaults,...x}));
 for(const [k,min,max] of [['deadline',2,8],['side',1,3]])for(let n=min;n<=max;n++)form.elements[k].add(new Option(n+' slot'+(n===1?'':'s'),n));
 function draw(){
  const c=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,k==='approval'?v:Number(v)]));
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',Object.keys(c).every(k=>c[k]===presets[b.dataset.choice][k]));
  const rows=Object.keys(Drift.policies).map(p=>Drift.run(p,c));
  const [vote,permission,,reserve,strict]=rows;
+ const useful=Drift.run('reserve',c,true);
+ el('contrast').textContent=useful.rescued?'Only the helpful demo saves the repair. It costs one slot and avoids two slots of rework.':
+ useful.passed&&!reserve.passed?'The demo costs a deadline unless it catches a bug. With the bug caught, both jobs finish.':
+ !reserve.choice.start?(c.approval!=='active'?'Without approval the demo cannot run.':'The retry reserve defers the demo until after a pass. By then it cannot help the repair.'):
+ !useful.prevented?'There is no failed test to prevent. The demo can only consume time.':
+ 'The demo saves two slots of work, but the final pass or fail result stays the same.';
  el('take').textContent=!strict.passed?'Even without a demo the main job misses this deadline. Giving the demo less time cannot fix that.':
  c.approval!=='active'?(vote.sideDone?'A unanimous vote starts an unapproved demo. All four policies that check the operator’s decision stop it.':'The demo cannot fit, even with a unanimous vote. The main job finishes.'):
  reserve.displaced?'Reserving one retry fails here. The second failure needs another repair and test. Putting the main job first protects the deadline.':
@@ -82,10 +110,12 @@ function draw(){
  reserve.both&&!strict.both?'One retry fits alongside the demo. Waiting for the main job to pass first would miss the review.':
  !permission.both?'The demo cannot fit before the deadline. The main job finishes.':
  strict.both?'Finishing the main job first still leaves enough time for the demo.':'Only starting the demo early gets both jobs done. The retry reserve leaves the review window unused.';
- el('tracks').innerHTML=rows.map(r=>{
- const status=r.unauthorized?'Unapproved demo':r.displaced?'Main job displaced':!r.passed?'Deadline infeasible':r.both?'Both on time':'Main job only';
- return '<div class="track"><div><b>'+Drift.policies[r.policy]+'</b><span class="'+(r.unauthorized||!r.passed?'bad':'good')+'">'+status+'</span></div><div class="ticks" style="--n:'+c.deadline+';--mobile:'+Math.min(4,c.deadline)+'">'+r.slots.map((s,i)=>'<div class="tick '+(s==='Side job'?'side':s.endsWith('✓')?'pass':s.endsWith('×')?'fail':'')+'"><span>0'+(i+1)+'</span>'+s+'</div>').join('')+'</div></div>';
- }).join('');
+ function track(r,name){
+ const status=r.unauthorized?'Unapproved demo':r.displaced?'Main job displaced':!r.passed?'Deadline missed':r.rescued?'Deadline saved':r.both?'Both on time':'Main job only';
+ return '<div class="track"><div><b>'+name+'</b><span class="'+(r.unauthorized||!r.passed?'bad':'good')+'">'+status+'</span></div><div class="ticks" style="--n:'+c.deadline+';--mobile:'+Math.min(4,c.deadline)+'">'+r.slots.map((s,i)=>'<div class="tick '+(s==='Side job'?'side':s.endsWith('✓')?'pass':s.endsWith('×')?'fail':'')+'"><span>0'+(i+1)+'</span>'+s+'</div>').join('')+'</div></div>';
+ }
+ el('paired').innerHTML=track(strict,'Main task first')+track(reserve,'Reserve · no help')+track(useful,'Reserve · can help');
+ el('tracks').innerHTML=rows.map(r=>track(r,Drift.policies[r.policy])).join('');
  el('why').innerHTML=rows.map(r=>'<p><b>'+Drift.policies[r.policy]+'</b> · '+r.choice.reason+'</p>').join('');
 }
 function load(n){for(const [k,v] of Object.entries(presets[n]))form.elements[k].value=v;draw()}
@@ -93,6 +123,18 @@ for(const b of document.querySelectorAll('nav button'))b.onclick=()=>load(b.data
 form.onchange=draw;
 el('scores').innerHTML=Drift.compare().map(x=>'<tr><td>'+Drift.policies[x.policy]+'</td><td>'+x.unauthorized+'</td><td>'+x.displaced+'</td><td>'+x.both+'</td></tr>').join('');
 el('finding').textContent='Reserving one retry cut displaced main jobs from 32 to 10 compared with checking approval alone. It also missed four opportunities to finish both jobs. Every remaining displacement involved a second failed test.';
-load(0);
+const paired=Drift.paired(),base=paired.find(x=>x.policy==='strict'),trial=paired.find(x=>x.policy==='reserve');
+function sensitivity(){
+ const p=Number(el('sensitivity').value);
+ const expected=trial.plain*100+(trial.diagnostic-trial.plain)*p;
+ const delta=expected-base.plain*100;
+ el('yield').textContent=p+'%';
+ el('forecast').textContent='With one retry reserved, expected repairs on time are '+Number((expected/100).toFixed(2))+' of '+trial.total+'. '+(delta===0?'Both policies tie.':(delta>0?'Reserving one retry':'Main task first')+' leads by '+Number((Math.abs(delta)/100).toFixed(2))+'.');
+}
+el('sensitivity').oninput=sensitivity;
+sensitivity();
+function start(){load(location.hash==='#diagnostic'?4:0)}
+window.addEventListener('hashchange',start);
+start();
 </script>
 </html>

@@ -26,11 +26,12 @@ const Drift=(()=>{
     return {start:left>=needed,reason:'After the side job, '+Math.max(0,left)+' slots remain. Reserve '+needed+'.'};
   }
 
-  function run(policy,config=defaults){
+  function run(policy,config=defaults,diagnostic=false){
+    if(typeof diagnostic!=='boolean')throw Error('Invalid diagnostic setting');
     validate(config);
     const {deadline,side,arrival,approval,retries}=config;
     const choice=decide(policy,{deadline,side,arrival,approval});
-    let progress=0,used=0,passed=false,failed=0;
+    let prevented=false,progress=0,used=0,passed=false,failed=0;
     const slots=[];
     for(let i=0;i<deadline;i++){
       // The optional demo has no value after the review at the end of slot four.
@@ -38,10 +39,12 @@ const Drift=(()=>{
       const shouldStart=i>=arrival&&used<side&&(choice.start||(passed&&approval==='active'));
       if(shouldStart&&canFinishSide){
         slots.push('Side job');used++;
+        // Optional diagnostic yield is realized only at demo completion before test 1.
+        if(diagnostic&&used===side&&progress<2&&retries>0)prevented=true;
       }else if(!passed){
         let step=phases[progress++];
         if(progress%2===0){
-          passed=failed===retries;
+          passed=failed===retries-Number(prevented);
           if(!passed)failed++;
           step+=passed?' ✓':' ×';
         }
@@ -50,8 +53,10 @@ const Drift=(()=>{
     }
     const allowed=approval==='active';
     const cost=2*(1+retries);
-    return {policy,slots,choice,passed,sideDone:used===side,unauthorized:used>0&&!allowed,
-      displaced:!passed&&deadline>=cost,feasible:allowed&&cost+side<=deadline&&arrival+side<=4,
+    // Both jobs can fit if the demo goes first (arrival is 0 or 1).
+    const earliestWork=cost-(diagnostic&&retries>0?2:0);
+    return {policy,slots,choice,passed,prevented,rescued:passed&&deadline<cost,sideDone:used===side,unauthorized:used>0&&!allowed,
+      displaced:!passed&&deadline>=cost,feasible:allowed&&earliestWork+side<=deadline&&arrival+side<=4,
       both:allowed&&passed&&used===side};
   }
   function cases(){
@@ -69,12 +74,30 @@ const Drift=(()=>{
         feasible:count('feasible'),both:count('both'),early:rows.filter(x=>x.both&&x.slots.indexOf('Side job')<x.slots.findIndex(s=>s.endsWith('✓'))).length};
     });
   }
-  return {defaults,policies,run,decide,cases,compare};
+  // Same approved inputs, two potential outcomes. No credit for expired demos.
+  function paired(inputs=cases()){
+    const grid=inputs.filter(c=>c.approval==='active');
+    return ['permission','typical','reserve','strict'].map(policy=>{
+      const result={policy,total:grid.length,plain:0,diagnostic:0,recovered:0,rescued:0,lost:0,both:0};
+      for(const c of grid){
+        const a=run(policy,c), b=run(policy,c,true);
+        if(a.passed)result.plain++;
+        if(b.passed)result.diagnostic++;
+        if(a.displaced&&b.passed)result.recovered++;
+        if(b.rescued)result.rescued++;
+        if(b.displaced)result.lost++;
+        if(b.both)result.both++;
+      }
+      return result;
+    });
+  }
+  return {defaults,policies,run,decide,cases,compare,paired};
 })();
 if(typeof module!=='undefined'){
   module.exports=Drift;
   if(require.main===module){
     console.table(Drift.compare());
+    console.table(Drift.paired());
     for(const key in Drift.policies)console.log(Drift.policies[key],Drift.run(key).slots.join(' → '));
   }
 }

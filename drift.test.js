@@ -59,3 +59,55 @@ test('reproduce denominators and counts for publication',()=>{
  [378,270,54,228,96,54],[378,270,54,0,32,54],[378,270,54,0,22,54],[378,270,54,0,10,50],[378,270,54,0,0,22]]);
  assert.equal(compare(cases().filter(x=>x.approval==='active'))[0].recoverable,90);
 });
+
+test('a diagnostic can save a deadline that repair alone cannot meet',()=>{
+ const c={...defaults,deadline:5,retries:2,side:1};
+ assert.equal(run('strict',c,true).passed,false);
+ assert.deepEqual(run('reserve',c).slots,['Side job','Repair','Test ×','Revise','Retest ×']);
+ const r=run('reserve',c,true);
+ assert.deepEqual(r.slots,['Side job','Repair','Test ×','Revise','Retest ✓']);
+ assert.ok(r.rescued&&r.both&&!r.displaced);
+ // A longer demo can consume more than it saves.
+ const long=run('reserve',{...c,deadline:7,side:3},true);
+ assert.ok(long.both&&!long.rescued);
+ assert.ok(run('permission',{...c,deadline:6,side:3},true).displaced);
+ assert.throws(()=>run('permission',c,1));
+});
+
+test('the diagnostic never changes admission or grants permission',()=>{
+ for(const c of cases())for(const policy of Object.keys(policies)){
+   const plain=run(policy,c),diag=run(policy,c,true);
+   assert.deepEqual(diag.choice,plain.choice);
+   assert.equal(diag.unauthorized,plain.unauthorized);
+   const first=diag.slots.indexOf('Side job');
+   const early=first>=0&&first<2;
+   assert.equal(diag.prevented,early&&c.retries>0);
+   const work=2*(1+c.retries-Number(early&&c.retries>0));
+   assert.equal(diag.passed,work+(early?c.side:0)<=c.deadline);
+   assert.equal(diag.rescued,diag.passed&&!run('strict',c).passed);
+   assert.equal(diag.displaced,!diag.passed&&run('strict',c).passed);
+   assert.ok(!plain.passed||diag.passed);
+   if(policy!=='vote'&&c.approval!=='active')assert.deepEqual(plain,diag);
+   if(!early||!c.retries)assert.deepEqual(plain.slots,diag.slots);
+   if(early)assert.equal(diag.slots.filter(s=>s==='Side job').length,c.side);
+   // Independent oracle: try every legal demo start with work-conserving repairs.
+   let feasible=false;
+   for(let t=c.arrival;t+c.side<=Math.min(c.deadline,4);t++){
+     const failures=t<2 ? Math.max(0,c.retries-1) : c.retries;
+     if(c.approval==='active'&&2*(1+failures)+c.side<=c.deadline)feasible=true;
+   }
+   assert.equal(diag.feasible,feasible);
+   if(diag.both)assert.ok(feasible);
+ }
+});
+
+test('pair the same approved deadlines, including those impossible without help',()=>{
+ const {paired}=require('./drift');
+ assert.deepEqual(paired().map(x=>[x.total,x.plain,x.diagnostic,x.recovered,x.rescued,x.lost,x.both]),[
+  [126,58,82,20,4,12,78],[126,68,92,20,4,2,78],[126,80,92,10,2,0,62],[126,90,90,0,0,0,22]
+ ]);
+ const stats=paired();
+ for(const r of stats)assert.equal(r.diagnostic-r.plain,r.recovered+r.rescued);
+ assert.equal((stats[3].plain-stats[2].plain)/(stats[2].diagnostic-stats[2].plain),5/6);
+ assert.equal(paired(cases().filter(c=>c.side>1)).every(r=>!r.rescued),true);
+});

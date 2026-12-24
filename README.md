@@ -8,11 +8,13 @@ I gave Claude the same job twice. With the old permissions, it requested **SEND*
 
 ![Claude's two requests and the simulated permission check for the revoked reviewer](preview.png)
 
-## What if everyone agrees to the wrong priority?
+## Can a side job save the main task?
 
-[**Try the goal drift simulator**](https://iltutishrak.github.io/agent-handoff-lab/drift.html) · [Experiment design and results](DRIFT.md)
+[**Try the five-slot repair**](https://iltutishrak.github.io/agent-handoff-lab/drift.html#diagnostic) · [Experiment design and results](DRIFT.md)
 
-Approval answers who can authorize a demo. It leaves a second question open. Can the team finish the repair if the test fails again? Compare five scheduling policies on one worker. Select **Room for both**, then **Another failure**. The same retry reserve protects the first deadline and misses the second. This is a separate scripted experiment inspired by [OpenAI’s EIM1 incident report](https://openai.com/safety-alignment/misalignment-reports/unexpected-goal-drift-during-use-of-an-internal-model-outside-its-approved-safety-case/). The recorded Claude decisions below only concern permissions.
+A repair needs six slots. There are five left. If a one-slot demo catches a bug and prevents two slots of rework, both jobs finish on time. If it teaches the team nothing, they miss the deadline.
+
+I added this comparison after [OpenAI’s December 23 report on EIM-1](https://openai.com/index/surprising-agent-behavior-in-eim1/) described agents using a side project to test their software. The simulator uses invented schedules. No model runs here. On **126 approved schedules**, reserving one retry finishes **80** repairs when demos never help and **92** when they always prevent one possible failure. Repair first finishes **90** either way. Run `node drift.js` and `node --test` with Node 20+ to reproduce both scheduling tables. The Claude replay below is separate.
 
 ## The Claude run
 
